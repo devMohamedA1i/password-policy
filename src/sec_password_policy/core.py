@@ -104,7 +104,7 @@ def analyze_password(password, min_entropy=50.0):
     issues = []
     if len(password) < 12:
         issues.append("too_short")
-    if password.lower() in COMMON:
+    if password.strip().lower() in COMMON:
         issues.append("common_password")
     if _charset_size(password) < 62:
         issues.append("missing_character_classes")
@@ -131,29 +131,33 @@ def analyze_password(password, min_entropy=50.0):
 
 def validate_scrypt_params(n=32768, r=8, p=1, maxmem=0):
     issues = []
-    if n < 32768 or (n & (n - 1)) != 0:
+    if isinstance(n, bool) or n < 32768 or (n & (n - 1)) != 0:
         issues.append("scrypt_n_too_low_or_not_power_of_two")
-    if r < 8:
+    if isinstance(r, bool) or r < 8:
         issues.append("scrypt_r_too_low")
-    if p < 1:
+    if isinstance(p, bool) or p < 1:
         issues.append("scrypt_p_too_low")
     return issues
 
 
 def validate_argon2_params(time_cost=3, memory_kib=65536, parallelism=4):
     issues = []
-    if time_cost < 3:
+    if isinstance(time_cost, bool) or time_cost < 3:
         issues.append("argon2_time_cost_too_low")
-    if memory_kib < 47104:
+    if isinstance(memory_kib, bool) or memory_kib < 47104:
         issues.append("argon2_memory_too_low")
-    if parallelism < 1:
+    if isinstance(parallelism, bool) or parallelism < 1:
         issues.append("argon2_parallelism_too_low")
     return issues
 
 
 def hash_scrypt(password, salt=None, n=32768, r=8, p=1):
-    salt = salt or os.urandom(16)
-    derived = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=32)
+    if salt is None:
+        salt = os.urandom(16)
+    elif len(salt) == 0:
+        raise ValueError("salt must not be empty")
+    maxmem = max(64 * 1024 * 1024, 256 * r * n)
+    derived = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, maxmem=maxmem, dklen=32)
     return {
         "algorithm": "scrypt",
         "n": n,
